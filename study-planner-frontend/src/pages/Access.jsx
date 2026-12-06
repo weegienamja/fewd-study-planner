@@ -1,7 +1,7 @@
-import { useContext, useState } from "react";
+import { useContext, useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router";
 import { AuthContext } from "../context/AuthContext";
-import { loginUser, registerUser } from "../services/api";
+import { getConfig, loginUser, registerUser } from "../services/api";
 import PlannerHeader from "../components/PlannerHeader";
 
 export default function Access({ register = false }) {
@@ -9,6 +9,8 @@ export default function Access({ register = false }) {
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [demo,setDemo] = useState(false);
+  useEffect(() => { let active=true; getConfig().then(value=>{if(active)setDemo(value.demo);}).catch(err=>{if(active)setError(err.message);});return ()=>{active=false;}; },[]);
   const title = register ? "Create an account" : "Sign in";
 
   async function submit(event) {
@@ -46,7 +48,7 @@ export default function Access({ register = false }) {
           </form>
           <Link to={register ? "/" : "/register"}>{register ? "Back to sign in" : "Create an account"}</Link>
         </div>
-        {!register && <details className="demo-login" open>
+        {!register && demo && <details className="demo-login" open>
           <summary>Try the demo account</summary>
           <p>Use this shared account to explore the planner.</p>
           <dl><dt>Username</dt><dd>testuser</dd><dt>Password</dt><dd>password123</dd></dl>

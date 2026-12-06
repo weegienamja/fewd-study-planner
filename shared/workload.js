@@ -1,3 +1,4 @@
+import { effort } from "./effort.js";
 import { moveDay, validDeadline } from "./taskViews.js";
 
 export function weekOf(day) {
@@ -6,10 +7,6 @@ export function weekOf(day) {
   return { start: monday, end: moveDay(monday, 6), previous: moveDay(monday, -7), next: moveDay(monday, 7) };
 }
 
-function hundredths(value) {
-  const hours = Number(value);
-  return Number.isFinite(hours) && hours > 0 ? Math.round(hours * 100) : 0;
-}
 
 export function summariseWorkload(tasks, week, today) {
   const open = tasks.filter(task => task.status !== "completed" && validDeadline(task.deadline))
@@ -27,8 +24,7 @@ export function summariseWorkload(tasks, week, today) {
   for (const task of due) {
     const name = task.module || "Unassigned";
     const row = modules.get(name) ?? { name, tasks: 0, remaining: 0, missing: 0 };
-    const estimate = hundredths(task.estimatedHours);
-    const left = Math.max(0, estimate - hundredths(task.actualHours));
+    const { remaining: left, missing: unknown } = effort(task);
     if (task.deadline < week.start) {
       carryover.count++;
       carryover.hours += left;
@@ -36,7 +32,7 @@ export function summariseWorkload(tasks, week, today) {
     row.tasks++;
     row.remaining += left;
     remaining += left;
-    if (!estimate) { row.missing++; missing++; }
+    if (unknown) { row.missing++; missing++; }
     modules.set(name, row);
   }
   const rows = [...modules.values()].sort((a, b) => b.remaining - a.remaining || a.name.localeCompare(b.name));

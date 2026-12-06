@@ -26,8 +26,9 @@ export function AuthProvider({ children }) {
       if (event.key === changeKey) { setUserId(undefined); void refresh(); }
     }
     window.addEventListener("storage", sync);
+    window.addEventListener("planner-expired",refresh);
     void refresh();
-    return () => window.removeEventListener("storage", sync);
+    return () => { window.removeEventListener("storage", sync); window.removeEventListener("planner-expired",refresh); };
   }, [refresh]);
 
   function setAccount(id) {

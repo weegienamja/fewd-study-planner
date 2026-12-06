@@ -1,4 +1,4 @@
-import { taskDB } from "../db/database.js";
+import { taskSnapshot } from "./taskSnapshot.js";
 import { emptyFilters, filterTasks, suggestedMonth, validDeadline } from "../../shared/taskViews.js";
 import { summariseWorkload, weekOf } from "../../shared/workload.js";
 import { TaskInputError } from "./taskModel.js";
@@ -38,7 +38,7 @@ export async function getPlannerView(userId, query) {
     if (query[key] !== undefined && typeof query[key] !== "string") throw new TaskInputError("Invalid filter.");
     filters[key] = query[key] || "";
   }
-  const all = await taskDB.find({ userId }, { notes: 0, tags: 0, userId: 0, createdAt: 0, updatedAt: 0 });
+  const all = await taskSnapshot(userId);
   const account = { total: all.length, completed: all.filter(t => t.status === "completed").length,
     modules: [...new Set(all.map(t => t.module).filter(Boolean))].sort((a, b) => a.localeCompare(b)) };
   if (view === "workload") {

@@ -2,6 +2,8 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
+import { demoEnabled, disableDemoSessions } from "./demo.js";
+import { findUser } from "./models/userModel.js";
 import { seedDemo } from "./db/seed.js";
 import { taskDB } from "./db/database.js";
 import taskRoutes from "./routes/tasks.js";
@@ -13,11 +15,20 @@ const client = resolve(import.meta.dirname, "../study-planner-frontend");
 const port = Number(process.env.PORT || 5173);
 
 app.disable("x-powered-by");
+const origin = process.env.PLANNER_ORIGIN && new URL(process.env.PLANNER_ORIGIN).origin;
+if (process.env.TRUST_LOCAL_PROXY === "1") app.set("trust proxy", "loopback");
+app.use((req,res,next) => {
+  res.set({ "X-Content-Type-Options":"nosniff", "X-Frame-Options":"DENY", "Referrer-Policy":"same-origin" });
+  if (!process.argv.includes("--dev")) res.set("Content-Security-Policy",
+    "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  next();
+});
+app.get("/api/config", (req,res)=>res.json({ demo:demoEnabled }));
 app.use("/api", cookieParser());
 app.use("/api", (req, res, next) => {
   res.set("Cache-Control", "no-store");
   if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.get("origin") &&
-      req.get("origin") !== req.protocol + "://" + req.get("host")) {
+      (req.get("origin") !== (origin || req.protocol + "://" + req.get("host")) || req.get("sec-fetch-site") === "cross-site")) {
     return res.status(403).json({ error: "Use the planner from its own site." });
   }
   next();
@@ -25,6 +36,12 @@ app.use("/api", (req, res, next) => {
 app.use("/api", express.json({ limit: "32kb" }));
 app.use("/api/users", userRoutes);
 app.use("/api/tasks", taskRoutes);
+app.use("/api", (err,req,res,next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status === 413 ? 413 : err.status === 400 ? 400 : 500;
+  if (status === 500) console.error("API request failed",err.message);
+  res.status(status).json({error:status === 413 ? "Reduce the size of the request." : status === 400 ? "Send a valid JSON request." : "The server could not complete the request."});
+});
 app.use("/api", (req, res) => res.status(404).json({ error: "Unknown API route." }));
 
 if (process.argv.includes("--dev")) {
@@ -45,5 +62,6 @@ if (process.argv.includes("--dev")) {
 }
 
 await taskDB.ensureIndex({ fieldName: "userId" });
-await seedDemo();
+if (demoEnabled) await seedDemo();
+else disableDemoSessions((await findUser({username:"testuser"}))?._id);
 server.listen(port, "127.0.0.1", () => console.log(`Study planner is running at http://127.0.0.1:${server.address().port}`));

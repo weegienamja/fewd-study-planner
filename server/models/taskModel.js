@@ -1,95 +1,103 @@
-import { taskDB } from "../db/database.js";
+import { invalidateTasks } from "./taskSnapshot.js";
 import { randomUUID } from "node:crypto";
-
+import { taskDB } from "../db/database.js";
 import { validDeadline } from "../../shared/taskViews.js";
+import { TaskInputError, fieldsOnly, limits, plainText, studyHours } from "../../shared/validation.js";
+export { TaskInputError };
 
-const priorities = ["low", "medium", "high"];
-const statuses = ["not-started", "underway", "completed"];
+const keys = ["title","module","description","priority","deadline","estimatedHours","actualHours","status","tags","notes","subtasks"];
+export const activeTasks = userId => ({ userId, deletedAt: { $exists: false } });
+const versionMatch = version => version ? { version } : { $or: [{ version: 0 }, { version: { $exists: false } }] };
+export class TaskConflict extends Error {}
 
-export class TaskInputError extends Error {}
-
-function cleanText(value, label) {
-  if (typeof value !== "string" || !value.trim()) {
-    throw new TaskInputError(`Enter a ${label}.`);
-  }
-  return value.trim();
+function children(value) {
+  if (!Array.isArray(value) || value.length > limits.subtasks) throw new TaskInputError("Use up to 40 subtasks.");
+  const ids = new Set();
+  return value.map(child => {
+    fieldsOnly(child, ["id","title","estimatedHours","actualHours","done"]);
+    if (typeof child.id !== "string" || !/^[\w-]{1,64}$/.test(child.id) || ids.has(child.id) || typeof child.done !== "boolean") {
+      throw new TaskInputError("Each subtask needs a unique identifier and a completion state.");
+    }
+    ids.add(child.id);
+    return { id: child.id, title: plainText(child.title,"a subtask title",limits.title), done: child.done,
+      estimatedHours: studyHours(child.estimatedHours, true), estimateSpecified: child.estimatedHours !== null,
+      actualHours: studyHours(child.actualHours ?? 0) };
+  });
 }
 
-function cleanDeadline(value) {
-  if (!validDeadline(value)) throw new TaskInputError("Enter a valid deadline.");
-  return value;
-}
-
-function choice(value, options, label) {
-  if (!options.includes(value)) throw new TaskInputError(`Choose a valid ${label}.`);
-  return value;
-}
-
-function editableFields(input) {
+function editable(input) {
+  fieldsOnly(input,keys);
   const fields = {};
-  if ("title" in input) fields.title = cleanText(input.title, "title");
-  if ("module" in input) fields.module = cleanText(input.module, "module");
-  if ("deadline" in input) fields.deadline = cleanDeadline(input.deadline);
-  if ("priority" in input) fields.priority = choice(input.priority, priorities, "priority");
-  if ("status" in input) fields.status = choice(input.status, statuses, "status");
-  if ("description" in input) {
-    if (typeof input.description !== "string") throw new TaskInputError("Enter a text description.");
-    fields.description = input.description.trim();
-  }
-  // These optional planner fields are also used by the supplied sample data.
-  for (const key of ["estimatedHours", "actualHours"]) {
-    if (!Object.hasOwn(input, key)) continue;
-    const raw = input[key];
-    const hours = typeof raw === "string" ? Number(raw.trim()) : raw;
-    if (!Number.isFinite(hours) || hours < 0 || !Number.isSafeInteger(Math.round(hours * 100)) ||
-        Number(hours.toFixed(2)) !== hours) {
-      throw new TaskInputError("Enter non-negative study hours with up to two decimal places.");
+  for (const [key, value] of Object.entries(input)) {
+    if (["title","module","description","notes"].includes(key)) fields[key] = plainText(value,key,limits[key],["title","module"].includes(key));
+    if (key === "deadline") {
+      if (!validDeadline(value)) throw new TaskInputError("Enter a valid deadline.");
+      fields.deadline = value;
     }
-    fields[key] = hours;
-  }
-  if ("tags" in input) {
-    if (!Array.isArray(input.tags) || !input.tags.every(tag => typeof tag === "string")) {
-      throw new TaskInputError("Tags must be a list of words.");
+    if (key === "priority" || key === "status") {
+      const allowed = key === "priority" ? ["low","medium","high"] : ["not-started","underway","completed"];
+      if (!allowed.includes(value)) throw new TaskInputError("Choose a valid " + key + ".");
+      fields[key] = value;
     }
-    fields.tags = input.tags;
-  }
-  if ("notes" in input) {
-    if (typeof input.notes !== "string") throw new TaskInputError("Notes must contain text.");
-    fields.notes = input.notes;
+    if (key === "actualHours") fields.actualHours = studyHours(value);
+    if (key === "estimatedHours") {
+      fields.estimatedHours = studyHours(value,true);
+      fields.estimateSpecified = value !== null;
+    }
+    if (key === "subtasks") fields.subtasks = children(value);
+    if (key === "tags") {
+      if (!Array.isArray(value) || value.length > 20) throw new TaskInputError("Use up to 20 tags.");
+      fields.tags = value.map(tag => plainText(tag,"a tag",48));
+    }
   }
   return fields;
 }
 
-export function createTask(userId, input) {
-  const fields = editableFields({
-    title: "", module: "", deadline: "", priority: "medium", description: "",
-    tags: [], estimatedHours: 0, actualHours: 0, notes: "", ...input,
-  });
-  const now = new Date();
-  return taskDB.insert({
-    ...fields, _id: randomUUID(), userId, status: "not-started",
-    createdAt: now, updatedAt: now,
-  });
-}
-
-export function getTasksByUser(userId, filters = {}) {
-  const query = { userId };
-  for (const key of ["module", "priority", "status"]) {
-    if (filters[key]) query[key] = filters[key];
+function syncChildren(fields, current = {}) {
+  const parts = fields.subtasks ?? current.subtasks;
+  if (!parts?.length) return;
+  if (fields.status === "completed") fields.subtasks = parts.map(c => ({ ...c, done: true }));
+  else if (fields.status && parts.every(c => c.done)) fields.subtasks = parts.map(c => ({ ...c, done: false }));
+  else if (fields.subtasks) {
+    if (parts.every(c => c.done)) fields.status = "completed";
+    else if (parts.some(c => c.done) || current.status === "completed") fields.status = "underway";
   }
-  return taskDB.find(query).sort({ createdAt: -1, _id: 1 });
 }
 
-export function updateTask(userId, id, input, { returnUpdatedDocs = false } = {}) {
-  const fields = editableFields(input);
+export function createTask(userId, input) {
+  fieldsOnly(input,keys);
+  const fields = editable({ title:"", module:"", deadline:"", priority:"medium", description:"",
+    tags:[], estimatedHours:null, actualHours:0, notes:"", ...input });
+  fields.status = "not-started";
+  syncChildren(fields);
+  const now = new Date();
+  return taskDB.insert({ ...fields, _id:randomUUID(), userId, version:1, createdAt:now, updatedAt:now }).then(task => { invalidateTasks(userId); return task; });
+}
+
+export const getTasksByUser = userId => taskDB.find(activeTasks(userId)).sort({ createdAt:-1, _id:1 });
+
+async function change(userId,id,version,updates,removed=false) {
+  const query = { _id:id,userId,deletedAt:{ $exists:removed } };
+  const current = await taskDB.findOne(query);
+  if (!current) return 0;
+  if (version !== undefined && version !== (current.version ?? 0)) throw new TaskConflict("This task changed in another tab. Reopen it to review the latest version.");
+  const patch = updates(current);
+  const doc = await taskDB.update({ ...query,...versionMatch(current.version) }, {
+    ...patch, $set:{ ...patch.$set, updatedAt:new Date() }, $inc:{ version:1 }
+  },{returnUpdatedDocs:true});
+  if (!doc) throw new TaskConflict("This task changed while saving. Reopen it and try again.");
+  invalidateTasks(userId);
+  return doc;
+}
+export function updateTask(userId,id,input,{ returnUpdatedDocs=false,version }={}) {
+  const fields = editable(input);
   if (!Object.keys(fields).length) throw new TaskInputError("Supply a task field to update.");
-  return taskDB.update(
-    { _id: id, userId },
-    { $set: { ...fields, updatedAt: new Date() } },
-    { returnUpdatedDocs },
-  );
+  return change(userId,id,version,current => { syncChildren(fields,current); return { $set:fields }; })
+    .then(doc => returnUpdatedDocs ? doc : Number(Boolean(doc)));
 }
-
-export function deleteTask(userId, id) {
-  return taskDB.remove({ _id: id, userId });
+export function deleteTask(userId,id,version) {
+  return change(userId,id,version,()=>({ $set:{deletedAt:new Date()} })).then(doc => version === undefined ? Number(Boolean(doc)) : doc);
+}
+export function restoreTask(userId,id,version) {
+  return change(userId,id,version,()=>({ $unset:{deletedAt:true} }),true);
 }
