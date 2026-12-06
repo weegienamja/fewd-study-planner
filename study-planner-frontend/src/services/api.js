@@ -41,3 +41,4 @@ export const getStudyTime = (userId, signal) => request("/users/me/study-time", 
 export const saveStudyTime = (userId, weeklyHours) => request("/users/me/study-time", { userId, method: "PUT", data: { weeklyHours } });
 export const restoreTask = (userId,id,version) => request(taskPath(id)+"/restore",{userId,method:"POST",version});
 export const getConfig = () => request("/config");
+export const savePlanning = (userId,data) => request("/tasks/planning",{method:"PUT",userId,data});

@@ -1,3 +1,5 @@
+import { calendarExport } from "../models/calendarExport.js";
+import { preferences, savePlanning } from "../models/planning.js";
 import express from "express";
 import { authenticate } from "../middleware/auth.js";
 import { getPlannerView } from "../models/plannerView.js";
@@ -9,6 +11,11 @@ router.use(authenticate);
 // Express 4 needs asynchronous errors forwarded to its error middleware.
 const handle = (handler) => (req, res, next) => handler(req, res).catch(next);
 
+router.put("/planning",handle(async(req,res)=>res.json(await savePlanning(req.userId,req.body))));
+router.get("/calendar.ics",handle(async(req,res)=>{
+  const [tasks,prefs]=await Promise.all([getTasksByUser(req.userId),preferences(req.userId)]);
+  res.attachment("study-planner.ics").type("text/calendar").send(calendarExport(tasks,prefs.reservations));
+}));
 router.get("/view", handle(async (req, res) => res.json(await getPlannerView(req.userId, req.query))));
 
 router.get("/", handle(async (req, res) => {

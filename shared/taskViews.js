@@ -10,7 +10,7 @@ export function localDay(date = new Date()) {
     String(date.getDate()).padStart(2, "0")].join("-");
 }
 
-export const emptyFilters = { search: "", module: "", status: "", deadline: "", from: "", to: "" };
+export const emptyFilters = { search: "", module: "", status: "", deadline: "", from: "", to: "", priority:"", risk:"", effort:"", sort:"" };
 
 export function moveDay(day, offset) {
   const date = new Date(day + "T00:00:00Z");
@@ -40,6 +40,11 @@ export function filterTasks(tasks, filters, today) {
   return tasks.filter((task) => {
     const status = task.status ?? "not-started";
     if (filters.status && status !== filters.status) return false;
+    if (filters.priority && task.priority !== filters.priority) return false;
+    if (filters.risk && task.analysis?.risk !== filters.risk) return false;
+    if (filters.effort==="missing" && !task.effort?.missing) return false;
+    if (filters.effort==="short" && (task.effort?.missing || task.effort?.remaining>200)) return false;
+    if (filters.effort==="long" && task.effort?.remaining<=200) return false;
     if (filters.module && task.module !== filters.module) return false;
     if (filters.deadline) {
       if (!validDeadline(task.deadline)) return false;
