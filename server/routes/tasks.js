@@ -31,7 +31,8 @@ router.param("id",(req,res,next,id)=>{
   if (!/^[\w-]{1,100}$/.test(id)) return res.status(400).json({error:"Invalid task identifier."});
   const raw = req.get("If-Match");
   if (raw !== undefined && !/^\d{1,10}$/.test(raw)) return res.status(400).json({error:"Invalid task version."});
-  req.taskVersion = raw === undefined ? undefined : Number(raw);
+  if (raw===undefined) return res.status(428).json({error:"Refresh the task and send its version with If-Match."});
+  req.taskVersion = Number(raw);
   next();
 });
 async function sendUpdatedTask(req, res, fields, message) {
@@ -42,9 +43,10 @@ async function sendUpdatedTask(req, res, fields, message) {
 
 router.put("/:id", handle((req, res) => sendUpdatedTask(req, res, req.body, "Updated")));
 
-router.patch("/:id/status", handle((req, res) =>
-  sendUpdatedTask(req, res, req.body, "Status updated")
-));
+router.patch("/:id/status", handle(async(req,res)=>{
+  if(!req.body || Object.keys(req.body).length!==1 || !Object.hasOwn(req.body,"status")) throw new TaskInputError("Supply only the task status.");
+  return sendUpdatedTask(req,res,req.body,"Status updated");
+}));
 
 router.delete("/:id", handle(async (req, res) => {
   const affected = await deleteTask(req.userId, req.params.id, req.taskVersion);

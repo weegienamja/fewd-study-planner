@@ -130,7 +130,7 @@ test("the API persists a creator's task edits, status changes and deletion", asy
   assert.equal((await fetch(viewUrl, { headers: { Cookie: second, "X-Planner-Account": saved.userId } })).status, 401);
 
   const taskUrl = base + "/tasks/" + saved._id;
-  const headers = { Cookie: first, "Content-Type": "application/json" };
+  const headers = { Cookie: first, "Content-Type": "application/json", "If-Match":String(saved.version) };
   const edit = await fetch(taskUrl, {
     method: "PUT", headers, body: JSON.stringify({ title: "  Revise components  ", description: "Lecture six" }),
   });
@@ -141,10 +141,13 @@ test("the API persists a creator's task edits, status changes and deletion", asy
   assert.equal(edited.description, "Lecture six");
   assert.deepEqual((await list(first))[0], edited);
 
+  headers["If-Match"]=String(edited.version);
   for (const status of ["underway", "completed", "not-started"]) {
     const changed = await fetch(taskUrl + "/status", { method: "PATCH", headers, body: JSON.stringify({ status }) });
     assert.equal(changed.status, 200);
-    assert.equal((await changed.json()).task.status, status);
+    const updated=(await changed.json()).task;
+    assert.equal(updated.status,status);
+    headers["If-Match"]=String(updated.version);
     assert.equal((await list(first))[0].status, status);
   }
 

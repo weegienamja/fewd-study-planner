@@ -10,7 +10,7 @@ const hours = (hundredths) => new Intl.NumberFormat("en-GB", { maximumFractionDi
 
 export default function WeeklyWorkload({ data, day, onDay, ...actions }) {
   const { userId, refresh } = useContext(AuthContext);
-  const [capacity, setCapacity] = useState();
+  const [usualCapacity, setCapacity] = useState();
   const [input, setInput] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -18,6 +18,7 @@ export default function WeeklyWorkload({ data, day, onDay, ...actions }) {
   const { week, summary, items, count } = data;
   const { rows, remaining, missing, nearest, carryover, completed } = summary;
   const scheduled = completed + count - carryover.count;
+  const capacity = data.customCapacity == null ? usualCapacity : Number(data.customCapacity.toFixed(2));
   const balance = capacity == null ? null : Math.round(capacity * 100) - remaining;
 
   useEffect(() => {
@@ -41,6 +42,7 @@ export default function WeeklyWorkload({ data, day, onDay, ...actions }) {
     try {
       const { weeklyHours } = await saveStudyTime(userId, input === "" ? null : Number(input));
       setCapacity(weeklyHours);
+      localStorage.setItem("planner-updated-"+userId,crypto.randomUUID());
     } catch (err) {
       if (err.status === 401) void refresh();
       else setError(err.message);
@@ -67,7 +69,7 @@ export default function WeeklyWorkload({ data, day, onDay, ...actions }) {
         </div>
       </div>
       <div className="workload-summary">
-        <h4>{dateLabel(week.start)} – {dateLabel(week.end)}</h4>
+        <h3>{dateLabel(week.start)} – {dateLabel(week.end)}</h3>
         <p className="hours-total"><strong>{hours(remaining)} h</strong> remaining</p>
         {carryover.count > 0 && <p>Includes {hours(carryover.hours)} h carried over from {carryover.count} overdue {carryover.count === 1 ? "task" : "tasks"}.</p>}
         {capacity > 0 && <label className="work-meter">Planned hours against capacity · {hours(remaining)} of {capacity} h
@@ -79,13 +81,13 @@ export default function WeeklyWorkload({ data, day, onDay, ...actions }) {
         </label>}
         {missing > 0 && <p className="missing-estimate">{missing} {missing === 1 ? "task has" : "tasks have"} no estimate. Their hours are excluded from the total.</p>}
       </div>
-      <form className="study-time" onSubmit={save}>
+      {data.customCapacity != null ? <p>Capacity from your daily availability: {capacity} h.</p> : <form className="study-time" onSubmit={save}>
         <label>Usual weekly study time (hours)<input type="number" min="0" max="168" step="0.01" placeholder="Hours per week"
           value={input} disabled={capacity === undefined || saving} onChange={event => setInput(event.target.value)} /></label>
         <button disabled={saving || capacity === undefined || (input === "" ? null : Number(input)) === capacity}>
           {saving ? "Saving…" : "Save study time"}
         </button>
-      </form>
+      </form>}
       {error && <p role="alert">{error} {capacity === undefined && <button className="secondary" onClick={() => {
         setError(""); setRetry(n => n + 1);
       }}>Retry</button>}</p>}
@@ -96,7 +98,7 @@ export default function WeeklyWorkload({ data, day, onDay, ...actions }) {
           <tbody>{rows.map(row => <tr key={row.name}><th scope="row">{row.name}</th><td>{row.tasks}</td>
             <td>{row.missing === row.tasks ? "Unestimated" : hours(row.remaining) + " h"}{row.missing > 0 && row.missing < row.tasks ? " + unestimated" : ""}</td></tr>)}</tbody>
         </table>
-        <h4>{carryover.count ? "Unfinished tasks, earliest deadline first" : "Tasks due this week"}</h4>
+        <h3>{carryover.count ? "Unfinished tasks, earliest deadline first" : "Tasks due this week"}</h3>
         <TaskList tasks={items} {...actions} />
       </> : <div className="month-empty"><p>No unfinished tasks are due this week.</p>
         {nearest && <button type="button" className="secondary" onClick={() => onDay(nearest)}>Go to an unfinished deadline</button>}

@@ -45,7 +45,7 @@ function TaskItem({ task, onEdit, onStatus, onDelete }) {
   }
 
   if (mode === "edit") {
-    return <li className="task-editor"><TaskForm task={task} onSave={(fields) => onEdit(task._id, fields)} onClose={close} /></li>;
+    return <li className="task-editor"><TaskForm task={task} onSave={(fields,version) => onEdit(task._id, fields,version)} onClose={close} /></li>;
   }
 
   return (
@@ -54,11 +54,13 @@ function TaskItem({ task, onEdit, onStatus, onDelete }) {
       <div className="task-copy">
         <h3>{task.title}</h3>
         <p className="task-meta">{task.module} <span className={"priority " + task.priority}>{task.priority} priority</span></p>
+        {task.analysis && <p className="risk-label">{task.analysis.risk}{task.analysis.shortfall>0&&" · "+task.analysis.shortfall+" min unscheduled"}</p>}
+        {task.subtasks?.length>0&&<p>{task.subtasks.filter(c=>c.done).length} of {task.subtasks.length} subtasks complete</p>}
         {task.description && <p>{task.description}</p>}
       </div>
       {mode === "delete" ? (
         <div className="delete-confirmation">
-          <p>Delete “{task.title}” permanently?</p>
+          <p>Delete “{task.title}”?</p>
           <div className="task-actions">
             <button type="button" className="secondary" disabled={pending} autoFocus onClick={close}>Cancel</button>
             <button type="button" className="danger" disabled={pending} onClick={() => run(() => onDelete(task))}>
@@ -72,7 +74,7 @@ function TaskItem({ task, onEdit, onStatus, onDelete }) {
             <select aria-label={`Status for ${task.title}`} value={task.status ?? "not-started"} disabled={pending}
               onChange={(event) => {
                 const status = event.target.value;
-                run(() => onStatus(task._id, status));
+                run(() => onStatus(task._id, status,task.version??0));
               }}>
               <option value="not-started">Not started</option>
               <option value="underway">Underway</option>

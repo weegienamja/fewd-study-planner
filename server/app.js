@@ -62,6 +62,7 @@ if (process.argv.includes("--dev")) {
 }
 
 await taskDB.ensureIndex({ fieldName: "userId" });
+await taskDB.ensureIndex({fieldName:"deletedAt",expireAfterSeconds:7*86400,sparse:true});
 if (demoEnabled) await seedDemo();
 else disableDemoSessions((await findUser({username:"testuser"}))?._id);
 server.listen(port, "127.0.0.1", () => console.log(`Study planner is running at http://127.0.0.1:${server.address().port}`));

@@ -7,6 +7,7 @@ import { summariseWorkload, weekOf } from "../../shared/workload.js";
 import { TaskInputError } from "./taskModel.js";
 
 const pageSize = 10;
+const analysedTasks=new WeakMap();
 const alphabetical = (a, b) => (a.deadline || "").localeCompare(b.deadline || "") ||
   a.title.localeCompare(b.title) || a._id.localeCompare(b._id);
 
@@ -55,7 +56,8 @@ export async function getPlannerView(userId, query) {
   const minute=Number(query.minute??0),zone=query.zone||"UTC";
   if(!Number.isInteger(minute)||minute<0||minute>1440||typeof zone!=="string"||zone.length>80) throw new TaskInputError("Invalid local time.");
   const plan=forecast(tasks,prefs,today,minute,zone);
-  const all=tasks.map(task=>({...task,effort:effort(task),analysis:plan.risks.get(task._id)}));
+  let all=analysedTasks.get(plan);
+  if(!all) {all=tasks.map(task=>({...task,effort:effort(task),analysis:plan.risks.get(task._id)}));analysedTasks.set(plan,all);}
   const account = { total: all.length, completed: all.filter(t => t.status === "completed").length,
     modules: [...new Set(all.map(t => t.module).filter(Boolean))].sort((a, b) => a.localeCompare(b)) };
   if(view==="availability") return {view,account,items:[],settings:prefs.settings,version:prefs.version,page:1};
