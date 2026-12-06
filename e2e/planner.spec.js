@@ -14,7 +14,9 @@ async function signIn(page, username, password = passphrase) {
 
 async function account(page) {
   const username = "student-" + randomUUID();
-  await expect(await page.request.post("/api/users/register", { data: { username, password: passphrase } })).toBeOK();
+  await expect(
+    await page.request.post("/api/users/register", { data: { username, password: passphrase } }),
+  ).toBeOK();
   await signIn(page, username);
 }
 
@@ -23,7 +25,11 @@ async function addTask(page, title, fields = {}) {
   await expect(await page.request.post("/api/tasks", { data })).toBeOK();
 }
 
-test("registration, cookie sessions, account isolation and sign-out across tabs", async ({ page, context }) => {
+test("registration, cookie sessions, account isolation and sign-out across tabs", async ({
+  page,
+  context,
+  browserName,
+}) => {
   const username = "student-" + randomUUID();
   await page.goto("/register");
   await page.evaluate(() => globalThis.localStorage.setItem("token", "retired-session-format"));
@@ -36,9 +42,27 @@ test("registration, cookie sessions, account isolation and sign-out across tabs"
   await password.fill(passphrase);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  const loginResponse = page.waitForResponse((r) => r.url().endsWith("/api/users/login"));
   await signIn(page, username);
-  const cookie = (await context.cookies()).find(item => item.name === "study_planner_session");
-  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Strict", path: "/api" });
+  const header = await (await loginResponse).headerValue("set-cookie");
+  expect(header).toMatch(/; SameSite=Strict/i);
+  const cookie = (await context.cookies()).find((item) => item.name === "study_planner_session");
+  expect(cookie).toMatchObject({ httpOnly: true, path: "/api" });
+  // WinCairo reports None in its cookie inspector, and sends the cookie on navigation. Check the server-side navigation guard below.
+  if (browserName !== "webkit" || process.platform !== "win32") expect(cookie.sameSite).toBe("Strict");
+  const away = await context.newPage();
+  await away.goto(page.url().replace("127.0.0.1", "localhost"));
+  const protectedURL = new URL("/api/users/session", page.url()).href;
+  await away.evaluate((url) => {
+    const a = globalThis.document.createElement("a");
+    a.href = url;
+    a.textContent = "Session check";
+    globalThis.document.body.append(a);
+  }, protectedURL);
+  const navigation = away.waitForResponse((r) => r.url() === protectedURL);
+  await away.getByRole("link", { name: "Session check" }).click();
+  expect((await navigation).status()).toBe(401);
+  await away.close();
   expect(await page.evaluate(() => globalThis.localStorage.getItem("token"))).toBeNull();
   await addTask(page, "Private lab notes");
   await page.reload();
@@ -84,7 +108,9 @@ test("a mobile user can create, edit, filter, find a calendar deadline and delet
   await expect(page.getByText(/added any tasks yet/)).toBeVisible();
 });
 
-test("the current week's workload carries eight hours forward and shows capacity and completion", async ({ page }) => {
+test("the current week's workload carries eight hours forward and shows capacity and completion", async ({
+  page,
+}) => {
   await page.clock.setFixedTime(new Date("2028-03-01T12:00:00Z"));
   await account(page);
   await addTask(page, "Last week's lab", { deadline: "2028-02-24", estimatedHours: 10, actualHours: 2 });
@@ -98,7 +124,9 @@ test("the current week's workload carries eight hours forward and shows capacity
   await expect(page.getByText("1 h over your weekly study time.")).toBeVisible();
   await expect(page.getByRole("progressbar", { name: /Planned hours.*10 of 9/ })).toBeVisible();
   await page.getByLabel("Status for This week's lab").selectOption("completed");
-  await expect(page.getByRole("progressbar", { name: /Tasks due this week completed.*1 of 1/ })).toHaveAttribute("value", "1");
+  await expect(
+    page.getByRole("progressbar", { name: /Tasks due this week completed.*1 of 1/ }),
+  ).toHaveAttribute("value", "1");
   await expect(page.getByText("8 h remaining")).toBeVisible();
   await page.getByRole("button", { name: "Next week" }).click();
   await expect(page.getByText("1 h remaining")).toBeVisible();

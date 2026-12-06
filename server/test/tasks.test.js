@@ -31,8 +31,14 @@ test("only the owner can list, change or remove a saved task", async () => {
 
   const firstTasks = await model.getTasksByUser("first-account");
   const secondTasks = await model.getTasksByUser("second-account");
-  assert.deepEqual(firstTasks.map((item) => item._id), [task._id]);
-  assert.deepEqual(secondTasks.map((item) => item._id), [other._id]);
+  assert.deepEqual(
+    firstTasks.map((item) => item._id),
+    [task._id],
+  );
+  assert.deepEqual(
+    secondTasks.map((item) => item._id),
+    [other._id],
+  );
   assert.equal(firstTasks[0].status, "not-started");
   assert.equal(await model.updateTask("second-account", task._id, { title: "Another title" }), 0);
   assert.equal(await model.updateTask("second-account", task._id, { status: "completed" }), 0);
@@ -60,9 +66,15 @@ test("starting again preserves demo edits and other accounts' tasks", async () =
 
 test("invalid task fields are rejected before save", async () => {
   for (const change of [
-    { title: " " }, { module: "" }, { priority: "unknown" },
-    { deadline: "2027-02-29" }, { deadline: "2026-04-31" }, { deadline: "" },
-    { estimatedHours: -2 }, { actualHours: "not a number" }, { actualHours: 0.123 },
+    { title: " " },
+    { module: "" },
+    { priority: "unknown" },
+    { deadline: "2027-02-29" },
+    { deadline: "2026-04-31" },
+    { deadline: "" },
+    { estimatedHours: -2 },
+    { actualHours: "not a number" },
+    { actualHours: 0.123 },
   ]) {
     assert.throws(() => model.createTask("validation-account", { ...fields, ...change }), model.TaskInputError);
   }
@@ -77,7 +89,7 @@ test("the API persists a creator's task edits, status changes and deletion", asy
   app.use("/api/tasks", (await import("../routes/tasks.js")).default);
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve, reject) => server.once("listening", resolve).once("error", reject));
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
   const base = "http://127.0.0.1:" + server.address().port + "/api";
 
   async function post(path, data, cookie) {
@@ -106,10 +118,15 @@ test("the API persists a creator's task edits, status changes and deletion", asy
   const second = await signIn("api-user-two");
   await t.test("weekly study time is private and supports zero, decimals and clearing", async () => {
     const url = base + "/users/me/study-time";
-    const read = async cookie => (await fetch(url, { headers: { Cookie: cookie } })).json();
-    const save = weeklyHours => fetch(url, { method: "PUT", headers: { Cookie: first, "Content-Type": "application/json" }, body: JSON.stringify({ weeklyHours }) });
+    const read = async (cookie) => (await fetch(url, { headers: { Cookie: cookie } })).json();
+    const save = (weeklyHours) =>
+      fetch(url, {
+        method: "PUT",
+        headers: { Cookie: first, "Content-Type": "application/json" },
+        body: JSON.stringify({ weeklyHours }),
+      });
     assert.equal((await fetch(url)).status, 401);
-    assert.deepEqual(await read(first), {weeklyHours: null});
+    assert.deepEqual(await read(first), { weeklyHours: null });
     for (const value of [0, 12.5, null]) {
       assert.equal((await save(value)).status, 200);
       assert.deepEqual(await read(first), { weeklyHours: value });
@@ -120,19 +137,30 @@ test("the API persists a creator's task edits, status changes and deletion", asy
   const response = await post("/tasks", fields, first);
   assert.equal(response.status, 201);
   const saved = await response.json();
-  assert.deepEqual((await list(first)).map(task => task._id), [saved._id]);
+  assert.deepEqual(
+    (await list(first)).map((task) => task._id),
+    [saved._id],
+  );
   assert.deepEqual(await list(second), []);
   const viewUrl = base + "/tasks/view?today=2028-02-29";
-  const readView = cookie => fetch(viewUrl, { headers: { Cookie: cookie } });
-  assert.deepEqual((await (await readView(first)).json()).items.map(task => task._id), [saved._id]);
+  const readView = (cookie) => fetch(viewUrl, { headers: { Cookie: cookie } });
+  assert.deepEqual(
+    (await (await readView(first)).json()).items.map((task) => task._id),
+    [saved._id],
+  );
   assert.equal((await (await readView(second)).json()).account.total, 0);
   assert.equal((await fetch(viewUrl + "&page=0", { headers: { Cookie: first } })).status, 400);
-  assert.equal((await fetch(viewUrl, { headers: { Cookie: second, "X-Planner-Account": saved.userId } })).status, 401);
+  assert.equal(
+    (await fetch(viewUrl, { headers: { Cookie: second, "X-Planner-Account": saved.userId } })).status,
+    401,
+  );
 
   const taskUrl = base + "/tasks/" + saved._id;
-  const headers = { Cookie: first, "Content-Type": "application/json", "If-Match":String(saved.version) };
+  const headers = { Cookie: first, "Content-Type": "application/json", "If-Match": String(saved.version) };
   const edit = await fetch(taskUrl, {
-    method: "PUT", headers, body: JSON.stringify({ title: "  Revise components  ", description: "Lecture six" }),
+    method: "PUT",
+    headers,
+    body: JSON.stringify({ title: "  Revise components  ", description: "Lecture six" }),
   });
   assert.equal(edit.status, 200);
   const edited = (await edit.json()).task;
@@ -141,13 +169,17 @@ test("the API persists a creator's task edits, status changes and deletion", asy
   assert.equal(edited.description, "Lecture six");
   assert.deepEqual((await list(first))[0], edited);
 
-  headers["If-Match"]=String(edited.version);
+  headers["If-Match"] = String(edited.version);
   for (const status of ["underway", "completed", "not-started"]) {
-    const changed = await fetch(taskUrl + "/status", { method: "PATCH", headers, body: JSON.stringify({ status }) });
+    const changed = await fetch(taskUrl + "/status", {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ status }),
+    });
     assert.equal(changed.status, 200);
-    const updated=(await changed.json()).task;
-    assert.equal(updated.status,status);
-    headers["If-Match"]=String(updated.version);
+    const updated = (await changed.json()).task;
+    assert.equal(updated.status, status);
+    headers["If-Match"] = String(updated.version);
     assert.equal((await list(first))[0].status, status);
   }
 
@@ -163,7 +195,10 @@ test("the API persists a creator's task edits, status changes and deletion", asy
     for (const password of ["too short", "x".repeat(20), "x".repeat(72) + "y", "hello"]) {
       assert.equal((await post("/users/register", { username: "weak", password })).status, 400);
     }
-    const limited = await post("/users/register", { username: "extra", password: "long enough for a passphrase" });
+    const limited = await post("/users/register", {
+      username: "extra",
+      password: "long enough for a passphrase",
+    });
     assert.equal(limited.status, 429);
     assert.ok(Number(limited.headers.get("Retry-After")) > 0);
     const existing = await post("/users/login", { username: "testuser", password: "password123" });
@@ -177,8 +212,14 @@ test("the API persists a creator's task edits, status changes and deletion", asy
     await sessionDB.update({ _id: stored._id }, { $set: { expiresAt: new Date(0) } });
     assert.equal((await fetch(viewUrl, { headers: { Cookie: cookie } })).status, 401);
     for (let i = 0; i < 10; i++) {
-      assert.equal((await post("/users/login", { username: "unused-test-account", password: "example" })).status, 401);
+      assert.equal(
+        (await post("/users/login", { username: "unused-test-account", password: "example" })).status,
+        401,
+      );
     }
-    assert.equal((await post("/users/login", { username: "unused-test-account", password: "example" })).status, 429);
+    assert.equal(
+      (await post("/users/login", { username: "unused-test-account", password: "example" })).status,
+      429,
+    );
   });
 });

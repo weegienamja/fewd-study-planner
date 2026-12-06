@@ -4,10 +4,15 @@ import { sessionDB } from "../db/database.js";
 
 const cookie = "study_planner_session";
 const hour = 60 * 60 * 1000;
-const digest = value => createHash("sha256").update(value).digest("hex");
+const digest = (value) => createHash("sha256").update(value).digest("hex");
 
 function options(req) {
-  return { httpOnly: true, sameSite: "strict", path: "/api", secure: req.secure || process.env.NODE_ENV === "production" || process.env.COOKIE_SECURE === "1" };
+  return {
+    httpOnly: true,
+    sameSite: "strict",
+    path: "/api",
+    secure: req.secure || process.env.NODE_ENV === "production" || process.env.COOKIE_SECURE === "1",
+  };
 }
 
 export async function startSession(req, res, userId) {
@@ -21,7 +26,9 @@ export async function startSession(req, res, userId) {
 export async function authenticate(req, res, next) {
   try {
     const value = req.cookies[cookie];
-    const session = typeof value === "string" && await sessionDB.findOne({ _id: digest(value), expiresAt: { $gt: new Date() } });
+    const session =
+      typeof value === "string" &&
+      (await sessionDB.findOne({ _id: digest(value), expiresAt: { $gt: new Date() } }));
     const expected = req.get("X-Planner-Account");
     if (!session || session.userId === disabledDemoId || (expected && session.userId !== expected)) {
       return res.status(401).json({ error: "Please sign in again." });
@@ -29,12 +36,16 @@ export async function authenticate(req, res, next) {
     req.userId = session.userId;
     req.sessionId = session._id;
     next();
-  } catch (err) { next(err); }
+  } catch (err) {
+    next(err);
+  }
 }
 
 export async function endSession(req, res, next) {
   try {
     await sessionDB.remove({ _id: req.sessionId });
     res.clearCookie(cookie, options(req)).json({ signedOut: true });
-  } catch (err) { next(err); }
+  } catch (err) {
+    next(err);
+  }
 }
