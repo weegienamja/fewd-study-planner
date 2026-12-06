@@ -26,9 +26,9 @@ function useToday() {
   return today;
 }
 
-export default function TaskBrowser({ tasks, notice, ...actions }) {
-  const [view, setView] = useState("list");
+export default function TaskBrowser({ view, tasks, notice, ...actions }) {
   const [filters, setFilters] = useState(emptyFilters);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [chosenMonth, setChosenMonth] = useState("");
   const today = useToday();
   const matches = filterTasks(tasks, filters, today).sort((a, b) =>
@@ -52,16 +52,12 @@ export default function TaskBrowser({ tasks, notice, ...actions }) {
   }
 
   return (
-    <section className="task-browser" aria-labelledby="tasks-title">
-      <div className="browse-heading">
-        <h2 id="tasks-title">Your tasks <span className="count">{tasks.length}</span></h2>
-        <div className="view-switch" role="group" aria-label="Task view">
-          <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>List</button>
-          <button type="button" aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>Calendar</button>
-          <button type="button" aria-pressed={view === "workload"} onClick={() => setView("workload")}>Workload</button>
-        </div>
-      </div>
-      <fieldset className="task-filters" hidden={view === "workload"}>
+    <section className="task-browser" aria-label="Task workspace">
+      {view !== "workload" && <button className="secondary filter-toggle" aria-expanded={filtersOpen}
+        aria-controls="task-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+        {filtersOpen ? "Hide search and filters" : "Search and filter tasks"}
+      </button>}
+      <fieldset id="task-filters" className="task-filters" hidden={view === "workload"}>
         <legend className="visually-hidden">Search and filter tasks</legend>
         <label className="search-field">Search tasks
           <input type="search" placeholder="Title, module or description" value={filters.search}

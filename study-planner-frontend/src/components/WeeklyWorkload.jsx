@@ -57,8 +57,7 @@ export default function WeeklyWorkload({ tasks, today, ...actions }) {
   if (balance !== null && balance > 0) comparison = hours(balance) + " h available after estimated work.";
 
   return (
-    <section className="workload" aria-labelledby="workload-heading">
-      <h3 id="workload-heading">Weekly workload</h3>
+    <section className="workload" aria-label="Workload breakdown">
       <p>Remaining study hours for unfinished tasks due Monday to Sunday, across all your modules.</p>
       <div className="week-nav">
         <label>Week containing<input type="date" value={day} min="0001-01-01" max="9999-12-31"

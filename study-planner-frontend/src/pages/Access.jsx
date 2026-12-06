@@ -2,6 +2,7 @@ import { useContext, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { AuthContext } from "../context/AuthContext";
 import { loginUser, registerUser } from "../services/api";
+import PlannerHeader from "../components/PlannerHeader";
 
 export default function Access({ register = false }) {
   const { login } = useContext(AuthContext);
@@ -32,17 +33,24 @@ export default function Access({ register = false }) {
   }
 
   return (
-    <main className="access">
-      <h1>Study planner</h1>
-      <h2>{title}</h2>
-      <form onSubmit={submit}>
-        <label>Username<input name="username" autoComplete="username" required /></label>
-        <label>Password<input type="password" name="password" autoComplete={register ? "new-password" : "current-password"} required /></label>
-        {error && <p role="alert">{error}</p>}
-        <button disabled={busy}>{busy ? "Please wait…" : register ? "Create account" : title}</button>
-      </form>
-      <Link to={register ? "/" : "/register"}>{register ? "Back to sign in" : "Create an account"}</Link>
-      {!register && <details className="demo-login"><summary>Try the demo account</summary><p>Username <code>testuser</code><br />Password <code>password123</code></p></details>}
-    </main>
+    <>
+      <PlannerHeader title={title} detail={register ? "Create a local account for your study tasks." : "Use your Study Planner username and password."} />
+      <main className="wrap access" id="planner-content" tabIndex="-1">
+        <div className="access-form">
+          <form onSubmit={submit}>
+            <label>Username<input name="username" autoComplete="username" required /></label>
+            <label>Password<input type="password" name="password" autoComplete={register ? "new-password" : "current-password"} required /></label>
+            {error && <p role="alert">{error}</p>}
+            <button disabled={busy}>{busy ? "Please wait…" : register ? "Create account" : title}</button>
+          </form>
+          <Link to={register ? "/" : "/register"}>{register ? "Back to sign in" : "Create an account"}</Link>
+        </div>
+        {!register && <details className="demo-login" open>
+          <summary>Try the demo account</summary>
+          <p>Use this shared account to explore the planner.</p>
+          <dl><dt>Username</dt><dd>testuser</dd><dt>Password</dt><dd>password123</dd></dl>
+        </details>}
+      </main>
+    </>
   );
 }

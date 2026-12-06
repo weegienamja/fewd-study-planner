@@ -1,10 +1,16 @@
 import { useRef, useState } from "react";
 import TaskForm from "./TaskForm";
 
-const formatDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-function displayDate(value) {
+const monthYear = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+function Deadline({ value }) {
   const date = new Date(value + "T00:00:00Z");
-  return Number.isFinite(date.getTime()) ? formatDay.format(date) : value;
+  if (!Number.isFinite(date.getTime())) return <span className="deadline">{value || "No date"}</span>;
+  const month = monthYear.format(date);
+  const day = date.getUTCDate();
+  return <time className="deadline" dateTime={value}>
+    <span className="visually-hidden">Due {day} {month}</span>
+    <strong aria-hidden="true">{day}</strong><span aria-hidden="true">{month}</span>
+  </time>;
 }
 
 function TaskItem({ task, onEdit, onStatus, onDelete }) {
@@ -39,15 +45,17 @@ function TaskItem({ task, onEdit, onStatus, onDelete }) {
   }
 
   if (mode === "edit") {
-    return <li><TaskForm task={task} onSave={(fields) => onEdit(task._id, fields)} onClose={close} /></li>;
+    return <li className="task-editor"><TaskForm task={task} onSave={(fields) => onEdit(task._id, fields)} onClose={close} /></li>;
   }
 
   return (
     <li className={task.status === "completed" ? "task-done" : undefined}>
-      <h3>{task.title}</h3>
-      <p className="task-meta">{task.module} <span className={"priority " + task.priority}>{task.priority} priority</span></p>
-      {task.description && <p>{task.description}</p>}
-      {task.deadline && <p className="task-date">Due <time dateTime={task.deadline}>{displayDate(task.deadline)}</time></p>}
+      <Deadline value={task.deadline} />
+      <div className="task-copy">
+        <h3>{task.title}</h3>
+        <p className="task-meta">{task.module} <span className={"priority " + task.priority}>{task.priority} priority</span></p>
+        {task.description && <p>{task.description}</p>}
+      </div>
       {mode === "delete" ? (
         <div className="delete-confirmation">
           <p>Delete “{task.title}” permanently?</p>

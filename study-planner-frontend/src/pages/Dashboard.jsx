@@ -3,6 +3,9 @@ import { AuthContext } from "../context/AuthContext";
 import { changeTaskStatus, createTask, deleteTask, editTask, getTasks } from "../services/api";
 import TaskForm from "../components/TaskForm";
 import TaskBrowser from "../components/TaskBrowser";
+import PlannerHeader from "../components/PlannerHeader";
+
+const views = { list: "Your tasks", calendar: "Deadline calendar", workload: "Weekly workload" };
 
 export default function Dashboard() {
   const { token, logout } = useContext(AuthContext);
@@ -11,6 +14,8 @@ export default function Dashboard() {
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState("");
   const [creating, setCreating] = useState(false);
+  const [view, setView] = useState("list");
+  const completed = tasks?.filter(task => task.status === "completed").length;
   const newTaskButton = useRef(null);
 
   function closeForm() {
@@ -60,27 +65,30 @@ export default function Dashboard() {
   }
 
   return (
-    <main className="planner">
-      <header className="page-header">
-        <h1>Study planner</h1>
-        <div className="header-actions">
-          <button ref={newTaskButton} disabled={tasks === null} aria-expanded={creating}
-            onClick={() => setCreating(true)}>New task</button>
-          <button className="secondary" onClick={() => logout(token)}>Sign out</button>
+    <>
+      <PlannerHeader title={views[view]} onSignOut={() => logout(token)}
+        detail={tasks && `${tasks.length - completed} open · ${completed} completed`}>
+        <button className="new-task" ref={newTaskButton} disabled={tasks === null} aria-expanded={creating}
+          onClick={() => setCreating(true)}><span aria-hidden="true">+</span> New task</button>
+      </PlannerHeader>
+      <main className="wrap planner" id="planner-content" tabIndex="-1">
+        <div className="view-switch" role="group" aria-label="Task view">
+          {Object.keys(views).map(key => <button key={key} aria-pressed={view === key}
+            onClick={() => setView(key)}>{key[0].toUpperCase() + key.slice(1)}</button>)}
         </div>
-      </header>
-      {loadError && <div role="alert">{loadError} <button className="secondary" onClick={() => {
-        setLoadError(""); setAttempt((value) => value + 1);
-      }}>Retry</button></div>}
-      {tasks === null
-        ? !loadError && <p role="status">Loading your tasks…</p>
-        : <div className={creating ? "workspace composing" : "workspace"}>
-            {creating && <TaskForm onSave={addTask} onClose={closeForm} />}
-            <TaskBrowser tasks={tasks} notice={notice}
-              onEdit={(id, fields) => applyUpdate(id, editTask(token, id, fields), "Task details saved.")}
-              onStatus={(id, status) => applyUpdate(id, changeTaskStatus(token, id, status), "Task status updated.")}
-              onDelete={removeTask} />
-          </div>}
-    </main>
+        {loadError && <div role="alert">{loadError} <button className="secondary" onClick={() => {
+          setLoadError(""); setAttempt((value) => value + 1);
+        }}>Retry</button></div>}
+        {tasks === null
+          ? !loadError && <p role="status">Loading your tasks…</p>
+          : <div className={creating ? "workspace composing" : "workspace"}>
+              {creating && <TaskForm onSave={addTask} onClose={closeForm} />}
+              <TaskBrowser view={view} tasks={tasks} notice={notice}
+                onEdit={(id, fields) => applyUpdate(id, editTask(token, id, fields), "Task details saved.")}
+                onStatus={(id, status) => applyUpdate(id, changeTaskStatus(token, id, status), "Task status updated.")}
+                onDelete={removeTask} />
+            </div>}
+      </main>
+    </>
   );
 }
