@@ -221,7 +221,18 @@ button, input, select, textarea { max-width:100%; }
 .availability { max-width:43rem; }
 .day-setting { display:grid; grid-template-columns:minmax(6rem,.6fr) minmax(0,2fr); align-items:center; padding:.45rem 0; border-bottom:1px solid var(--rule); }
 .subtasks { margin:1rem 0; }
-summary { cursor:pointer; text-underline-offset:.2em; font-weight:650; }
+summary {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  list-style: none;
+  cursor: pointer;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .2em;
+}
+summary::-webkit-details-marker { display: none; }
 .check-label { display:flex; align-items:center; gap:.5rem; }
 .check-label input { width:auto; }
 .more-filters { grid-column:1 / -1; }
