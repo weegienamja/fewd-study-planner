@@ -185,6 +185,10 @@ button.day-with-tasks { display: block; width: 100%; min-height: 4.65rem; height
   .day-count { display: block; margin-inline: 0.45rem; font-size: 0.73rem; }
   .day-count::before { content: "●"; margin-right: 0.18rem; }
 }
+.pager { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8rem; margin-top: 1rem; }
+.work-meter { display: grid; gap: 0.2rem; max-width: 28rem; margin: 0.65rem 0; }
+.work-meter progress { width: 100%; height: 0.7rem; accent-color: var(--blue); }
+
 @media (max-width: 760px) {
   .composing, .access { grid-template-columns: minmax(0, 1fr); }
   .masthead { min-height: 3.65rem; }

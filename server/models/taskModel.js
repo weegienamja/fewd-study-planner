@@ -1,6 +1,8 @@
 import { taskDB } from "../db/database.js";
 import { randomUUID } from "node:crypto";
 
+import { validDeadline } from "../../shared/taskViews.js";
+
 const priorities = ["low", "medium", "high"];
 const statuses = ["not-started", "underway", "completed"];
 
@@ -14,13 +16,7 @@ function cleanText(value, label) {
 }
 
 function cleanDeadline(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) {
-    throw new TaskInputError("Enter a valid deadline.");
-  }
-  const date = new Date(value + "T00:00:00Z");
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
-    throw new TaskInputError("Enter a valid deadline.");
-  }
+  if (!validDeadline(value)) throw new TaskInputError("Enter a valid deadline.");
   return value;
 }
 

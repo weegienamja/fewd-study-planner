@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import express from "express";
+import cookieParser from "cookie-parser";
 
 let model;
 let db;
@@ -70,6 +71,7 @@ test("invalid task fields are rejected before save", async () => {
 
 test("the API persists a creator's task edits, status changes and deletion", async (t) => {
   const app = express();
+  app.use(cookieParser());
   app.use(express.json());
   app.use("/api/users", (await import("../routes/users.js")).default);
   app.use("/api/tasks", (await import("../routes/tasks.js")).default);
@@ -78,9 +80,9 @@ test("the API persists a creator's task edits, status changes and deletion", asy
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = "http://127.0.0.1:" + server.address().port + "/api";
 
-  async function post(path, data, token) {
+  async function post(path, data, cookie) {
     const headers = { "Content-Type": "application/json" };
-    if (token) headers.Authorization = token;
+    if (cookie) headers.Cookie = cookie;
     return fetch(base + path, { method: "POST", headers, body: JSON.stringify(data) });
   }
   async function signIn(username) {
@@ -88,10 +90,14 @@ test("the API persists a creator's task edits, status changes and deletion", asy
     assert.equal((await post("/users/register", credentials)).status, 201);
     const response = await post("/users/login", credentials);
     assert.equal(response.status, 200);
-    return (await response.json()).token;
+    assert.deepEqual(Object.keys(await response.json()), ["userId"]);
+    const header = response.headers.getSetCookie()[0];
+    assert.match(header, /HttpOnly/);
+    assert.match(header, /SameSite=Strict/);
+    return header.split(";")[0];
   }
-  async function list(token) {
-    const response = await fetch(base + "/tasks", { headers: { Authorization: token } });
+  async function list(cookie) {
+    const response = await fetch(base + "/tasks", { headers: { Cookie: cookie } });
     assert.equal(response.status, 200);
     return response.json();
   }
@@ -100,8 +106,8 @@ test("the API persists a creator's task edits, status changes and deletion", asy
   const second = await signIn("api-user-two");
   await t.test("weekly study time is private and supports zero, decimals and clearing", async () => {
     const url = base + "/users/me/study-time";
-    const read = async token => (await fetch(url, { headers: { Authorization: token } })).json();
-    const save = weeklyHours => fetch(url, { method: "PUT", headers: { Authorization: first, "Content-Type": "application/json" }, body: JSON.stringify({ weeklyHours }) });
+    const read = async cookie => (await fetch(url, { headers: { Cookie: cookie } })).json();
+    const save = weeklyHours => fetch(url, { method: "PUT", headers: { Cookie: first, "Content-Type": "application/json" }, body: JSON.stringify({ weeklyHours }) });
     assert.equal((await fetch(url)).status, 401);
     assert.deepEqual(await read(first), {weeklyHours: null});
     for (const value of [0, 12.5, null]) {
@@ -116,9 +122,15 @@ test("the API persists a creator's task edits, status changes and deletion", asy
   const saved = await response.json();
   assert.deepEqual((await list(first)).map(task => task._id), [saved._id]);
   assert.deepEqual(await list(second), []);
+  const viewUrl = base + "/tasks/view?today=2028-02-29";
+  const readView = cookie => fetch(viewUrl, { headers: { Cookie: cookie } });
+  assert.deepEqual((await (await readView(first)).json()).items.map(task => task._id), [saved._id]);
+  assert.equal((await (await readView(second)).json()).account.total, 0);
+  assert.equal((await fetch(viewUrl + "&page=0", { headers: { Cookie: first } })).status, 400);
+  assert.equal((await fetch(viewUrl, { headers: { Cookie: second, "X-Planner-Account": saved.userId } })).status, 401);
 
   const taskUrl = base + "/tasks/" + saved._id;
-  const headers = { Authorization: first, "Content-Type": "application/json" };
+  const headers = { Cookie: first, "Content-Type": "application/json" };
   const edit = await fetch(taskUrl, {
     method: "PUT", headers, body: JSON.stringify({ title: "  Revise components  ", description: "Lecture six" }),
   });
@@ -140,4 +152,30 @@ test("the API persists a creator's task edits, status changes and deletion", asy
   assert.deepEqual(await list(first), []);
   const stale = await fetch(taskUrl, { method: "PUT", headers, body: JSON.stringify({ title: "Late edit" }) });
   assert.equal(stale.status, 404);
+
+  await t.test("sessions expire and revoke, signup rules apply and auth attempts are limited", async () => {
+    assert.equal((await post("/users/logout", {}, first)).status, 200);
+    assert.equal((await fetch(base + "/users/session", { headers: { Cookie: first } })).status, 401);
+    assert.equal((await fetch(base + "/users/session", { headers: { Cookie: second } })).status, 200);
+    for (const password of ["too short", "x".repeat(20), "x".repeat(72) + "y", "hello"]) {
+      assert.equal((await post("/users/register", { username: "weak", password })).status, 400);
+    }
+    const limited = await post("/users/register", { username: "extra", password: "long enough for a passphrase" });
+    assert.equal(limited.status, 429);
+    assert.ok(Number(limited.headers.get("Retry-After")) > 0);
+    const existing = await post("/users/login", { username: "testuser", password: "password123" });
+    assert.equal(existing.status, 200);
+    const { userId } = await existing.json();
+    const { sessionDB } = await import("../db/database.js");
+    const cookie = existing.headers.getSetCookie()[0].split(";")[0];
+    const stored = await sessionDB.findOne({ userId });
+    assert.ok(stored.expiresAt > new Date());
+    assert.notEqual(stored._id, cookie.split("=")[1]);
+    await sessionDB.update({ _id: stored._id }, { $set: { expiresAt: new Date(0) } });
+    assert.equal((await fetch(viewUrl, { headers: { Cookie: cookie } })).status, 401);
+    for (let i = 0; i < 10; i++) {
+      assert.equal((await post("/users/login", { username: "unused-test-account", password: "example" })).status, 401);
+    }
+    assert.equal((await post("/users/login", { username: "unused-test-account", password: "example" })).status, 429);
+  });
 });

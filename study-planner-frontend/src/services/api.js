@@ -1,29 +1,27 @@
-const BASE_URL = "/api";
-
-async function request(path, options) {
-  const response = await fetch(BASE_URL + path, options);
-  const data = await response.json();
+async function request(path, { method = "GET", data, userId, signal } = {}) {
+  const headers = {};
+  if (data !== undefined) headers["Content-Type"] = "application/json";
+  if (userId) headers["X-Planner-Account"] = userId;
+  const response = await fetch("/api" + path, { method, headers, credentials: "same-origin", signal,
+    body: data === undefined ? undefined : JSON.stringify(data) });
+  const result = await response.json();
   if (!response.ok) {
-    const error = new Error(data.error || "The request failed. Please try again.");
+    const error = new Error(result.error || "The request failed. Please try again.");
     error.status = response.status;
     throw error;
   }
-  return data;
+  return result;
 }
 
-function sendJson(path, data, token, method = "POST") {
-  const headers = { "Content-Type": "application/json" };
-  if (token) headers.Authorization = token;
-  return request(path, { method, headers, body: JSON.stringify(data) });
-}
-
-export const loginUser = (credentials) => sendJson("/users/login", credentials);
-export const registerUser = (credentials) => sendJson("/users/register", credentials);
-export const getTasks = (token, signal) => request("/tasks", { headers: { Authorization: token }, signal });
-export const createTask = (token, task) => sendJson("/tasks", task, token);
-const taskPath = (id) => "/tasks/" + encodeURIComponent(id);
-export const editTask = (token, id, fields) => sendJson(taskPath(id), fields, token, "PUT");
-export const changeTaskStatus = (token, id, status) => sendJson(taskPath(id) + "/status", { status }, token, "PATCH");
-export const deleteTask = (token, id) => request(taskPath(id), { method: "DELETE", headers: { Authorization: token } });
-export const getStudyTime = (token, signal) => request("/users/me/study-time", { headers: { Authorization: token }, signal });
-export const saveStudyTime = (token, weeklyHours) => sendJson("/users/me/study-time", { weeklyHours }, token, "PUT");
+export const loginUser = data => request("/users/login", { method: "POST", data });
+export const registerUser = data => request("/users/register", { method: "POST", data });
+export const getSession = () => request("/users/session");
+export const signOut = userId => request("/users/logout", { userId, method: "POST" });
+export const getView = (userId, query, signal) => request("/tasks/view?" + query, { userId, signal });
+export const createTask = (userId, data) => request("/tasks", { userId, method: "POST", data });
+const taskPath = id => "/tasks/" + encodeURIComponent(id);
+export const editTask = (userId, id, data) => request(taskPath(id), { userId, method: "PUT", data });
+export const changeTaskStatus = (userId, id, status) => request(taskPath(id) + "/status", { userId, method: "PATCH", data: { status } });
+export const deleteTask = (userId, id) => request(taskPath(id), { userId, method: "DELETE" });
+export const getStudyTime = (userId, signal) => request("/users/me/study-time", { userId, signal });
+export const saveStudyTime = (userId, weeklyHours) => request("/users/me/study-time", { userId, method: "PUT", data: { weeklyHours } });

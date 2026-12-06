@@ -1,9 +1,20 @@
 import express from "express";
 import bcrypt from "bcrypt";
-import { authenticate, issueToken } from "../middleware/auth.js";
+import { rateLimit } from "express-rate-limit";
+import { authenticate, startSession, endSession } from "../middleware/auth.js";
 import { createUser, findUser, getStudyTime, setStudyTime } from "../models/userModel.js";
 
 const router = express.Router();
+
+const throttle = (limit, skipSuccessfulRequests) => rateLimit({
+  windowMs: 15 * 60 * 1000, limit, skipSuccessfulRequests,
+  standardHeaders: "draft-8", legacyHeaders: false,
+  message: { error: "Too many attempts. Please try again in 15 minutes." },
+});
+router.get("/session", authenticate, (req, res) => res.json({ userId: req.userId }));
+router.post("/logout", authenticate, endSession);
+router.post("/login", throttle(10, true));
+router.post("/register", throttle(6, false));
 
 router.get("/me/study-time", authenticate, async (req, res) => {
   try {
@@ -30,7 +41,7 @@ router.put("/me/study-time", authenticate, async (req, res) => {
 });
 
 router.use((req, res, next) => {
-  const { username, password } = req.body;
+  const { username, password } = req.body || {};
   if (typeof username !== "string" || !username.trim() || typeof password !== "string" || !password) {
     return res.status(400).json({ error: "Enter a username and password." });
   }
@@ -38,6 +49,10 @@ router.use((req, res, next) => {
 });
 
 router.post("/register", async (req, res) => {
+  const raw = req.body.password;
+  if ([...raw].length < 15 || Buffer.byteLength(raw, "utf8") > 72 || new Set(raw.trim()).size < 2) {
+    return res.status(400).json({ error: "Use a passphrase of at least 15 characters, up to 72 UTF-8 bytes, with more than one distinct character." });
+  }
   try {
     const password = await bcrypt.hash(req.body.password, 10);
     const user = await createUser({ username: req.body.username, password });
@@ -55,7 +70,8 @@ router.post("/login", async (req, res) => {
       return res.status(401).json({ error: "Invalid username or password." });
     }
     res.set("Cache-Control", "no-store");
-    res.json({ token: issueToken(user._id) });
+    await startSession(req, res, user._id);
+    res.json({ userId: user._id });
   } catch {
     res.status(500).json({ error: "Could not sign in." });
   }

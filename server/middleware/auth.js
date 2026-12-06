@@ -1,22 +1,39 @@
-import { randomBytes } from "node:crypto";
-import jwt from "jsonwebtoken";
+import { createHash, randomBytes } from "node:crypto";
+import { sessionDB } from "../db/database.js";
 
-// A local run needs no configuration. A configured key can retain sessions across restarts.
-const secret = process.env.JWT_SECRET || randomBytes(32);
+const cookie = "study_planner_session";
+const hour = 60 * 60 * 1000;
+const digest = value => createHash("sha256").update(value).digest("hex");
 
-export function issueToken(userId) {
-  return jwt.sign({ userId }, secret, { algorithm: "HS256", expiresIn: "1h" });
+function options(req) {
+  return { httpOnly: true, sameSite: "strict", path: "/api", secure: req.secure || process.env.COOKIE_SECURE === "1" };
 }
 
-export function authenticate(req, res, next) {
+export async function startSession(req, res, userId) {
+  const value = randomBytes(32).toString("base64url");
+  await sessionDB.remove({ expiresAt: { $lte: new Date() } }, { multi: true });
+  await sessionDB.insert({ _id: digest(value), userId, expiresAt: new Date(Date.now() + hour) });
+  if (typeof req.cookies[cookie] === "string") await sessionDB.remove({ _id: digest(req.cookies[cookie]) });
+  res.cookie(cookie, value, { ...options(req), maxAge: hour });
+}
+
+export async function authenticate(req, res, next) {
   try {
-    const session = jwt.verify(req.headers.authorization, secret, { algorithms: ["HS256"] });
-    if (typeof session.userId !== "string" || !session.userId) {
+    const value = req.cookies[cookie];
+    const session = typeof value === "string" && await sessionDB.findOne({ _id: digest(value), expiresAt: { $gt: new Date() } });
+    const expected = req.get("X-Planner-Account");
+    if (!session || (expected && session.userId !== expected)) {
       return res.status(401).json({ error: "Please sign in again." });
     }
     req.userId = session.userId;
-  } catch {
-    return res.status(401).json({ error: "Please sign in again." });
-  }
-  next();
+    req.sessionId = session._id;
+    next();
+  } catch (err) { next(err); }
+}
+
+export async function endSession(req, res, next) {
+  try {
+    await sessionDB.remove({ _id: req.sessionId });
+    res.clearCookie(cookie, options(req)).json({ signedOut: true });
+  } catch (err) { next(err); }
 }

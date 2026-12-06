@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adjacentMonth, calendarWeeks, emptyFilters, filterTasks, suggestedMonth, validDeadline } from "../src/taskViews.js";
+import { adjacentMonth, calendarWeeks, emptyFilters, filterTasks, suggestedMonth, validDeadline } from "../../shared/taskViews.js";
 
 const today = "2028-02-28";
 const tasks = [
@@ -49,4 +49,11 @@ test("calendar opens on relevant deadlines in current, future and historical dat
   assert.equal(suggestedMonth(tasks, "2027-12-15"), "2028-02");
   assert.equal(suggestedMonth(tasks, "2028-07-03"), "2028-03");
   assert.equal(suggestedMonth([{ deadline: null }], today), "2028-02");
+});
+
+test("next seven days includes the final supported date", () => {
+  const records = ["9999-12-28", "9999-12-29", "9999-12-31"].map(deadline => ({ deadline }));
+  const filters = { ...emptyFilters, deadline: "week" };
+  assert.deepEqual(filterTasks(records, filters, "9999-12-29"), records.slice(1));
+  assert.deepEqual(filterTasks(records, filters, "9999-12-31"), records.slice(2));
 });

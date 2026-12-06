@@ -22,8 +22,8 @@ export default function Access({ register = false }) {
         await registerUser(fields);
         navigate("/", { replace: true });
       } else {
-        const { token } = await loginUser(fields);
-        login(token);
+        const { userId } = await loginUser(fields);
+        login(userId);
       }
     } catch (err) {
       setError(err.message);
@@ -39,7 +39,8 @@ export default function Access({ register = false }) {
         <div className="access-form">
           <form onSubmit={submit}>
             <label>Username<input name="username" autoComplete="username" required /></label>
-            <label>Password<input type="password" name="password" autoComplete={register ? "new-password" : "current-password"} required /></label>
+            <label>Password<input type="password" name="password" minLength={register ? 15 : undefined} aria-describedby={register ? "password-help" : undefined} autoComplete={register ? "new-password" : "current-password"} required /></label>
+            {register && <small id="password-help">Use at least 15 characters, including two different characters. The limit is 72 UTF-8 bytes.</small>}
             {error && <p role="alert">{error}</p>}
             <button disabled={busy}>{busy ? "Please wait…" : register ? "Create account" : title}</button>
           </form>

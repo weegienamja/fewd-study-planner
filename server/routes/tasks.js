@@ -1,5 +1,6 @@
 import express from "express";
 import { authenticate } from "../middleware/auth.js";
+import { getPlannerView } from "../models/plannerView.js";
 import { createTask, deleteTask, getTasksByUser, TaskInputError, updateTask } from "../models/taskModel.js";
 
 const router = express.Router();
@@ -7,6 +8,8 @@ router.use(authenticate);
 
 // Express 4 needs asynchronous errors forwarded to its error middleware.
 const handle = (handler) => (req, res, next) => handler(req, res).catch(next);
+
+router.get("/view", handle(async (req, res) => res.json(await getPlannerView(req.userId, req.query))));
 
 router.get("/", handle(async (req, res) => {
   res.set("Cache-Control", "no-store");

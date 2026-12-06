@@ -12,6 +12,14 @@ export function localDay(date = new Date()) {
 
 export const emptyFilters = { search: "", module: "", status: "", deadline: "", from: "", to: "" };
 
+export function moveDay(day, offset) {
+  const date = new Date(day + "T00:00:00Z");
+  date.setUTCDate(date.getUTCDate() + offset);
+  if (date.getUTCFullYear() < 1) return "0001-01-01";
+  if (date.getUTCFullYear() > 9999) return "9999-12-31";
+  return date.toISOString().slice(0, 10);
+}
+
 export function invalidRange(filters) {
   return filters.deadline === "range" && filters.from && filters.to && filters.from > filters.to;
 }
@@ -22,12 +30,8 @@ export function filterTasks(tasks, filters, today) {
   let from = "";
   let to = "";
   if (filters.deadline === "today" || filters.deadline === "week") {
-    from = to = today;
-    if (filters.deadline === "week") {
-      const end = new Date(today + "T00:00:00Z");
-      end.setUTCDate(end.getUTCDate() + 6);
-      to = end.toISOString().slice(0, 10);
-    }
+    from = today;
+    to = filters.deadline === "week" ? moveDay(today, 6) : today;
   } else if (filters.deadline === "range") {
     from = filters.from;
     to = filters.to;

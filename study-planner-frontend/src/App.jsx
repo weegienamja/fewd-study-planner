@@ -5,13 +5,13 @@ import Access from "./pages/Access";
 import Dashboard from "./pages/Dashboard";
 
 export default function App() {
-  const { token } = useContext(AuthContext);
+  const { userId } = useContext(AuthContext);
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={token ? <Navigate to="/dashboard" replace /> : <Access key="login" />} />
-        <Route path="/register" element={token ? <Navigate to="/dashboard" replace /> : <Access key="register" register />} />
-        <Route path="/dashboard" element={token ? <Dashboard key={token} /> : <Navigate to="/" replace />} />
+        <Route path="/" element={userId ? <Navigate to="/dashboard" replace /> : <Access key="login" />} />
+        <Route path="/register" element={userId ? <Navigate to="/dashboard" replace /> : <Access key="register" register />} />
+        <Route path="/dashboard" element={userId ? <Dashboard key={userId} /> : <Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

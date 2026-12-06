@@ -1,55 +1,17 @@
-import { useEffect, useState } from "react";
-import { emptyFilters, filterTasks, invalidRange, localDay, suggestedMonth } from "../taskViews";
+import { useState } from "react";
+import { emptyFilters, invalidRange } from "../../../shared/taskViews.js";
 import TaskCalendar from "./TaskCalendar";
 import TaskList from "./TaskList";
 import WeeklyWorkload from "./WeeklyWorkload";
 
-function useToday() {
-  const [today, setToday] = useState(localDay);
-  useEffect(() => {
-    let timer;
-    function update() {
-      clearTimeout(timer);
-      const now = new Date();
-      setToday(localDay(now));
-      const midnight = new Date(now);
-      midnight.setHours(24, 0, 0, 0);
-      timer = setTimeout(update, midnight - now);
-    }
-    update();
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, []);
-  return today;
-}
-
-export default function TaskBrowser({ view, tasks, notice, ...actions }) {
-  const [filters, setFilters] = useState(emptyFilters);
+export default function TaskBrowser({ data, query: filters, changeQuery, today, notice, ...actions }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [chosenMonth, setChosenMonth] = useState("");
-  const today = useToday();
-  const matches = filterTasks(tasks, filters, today).sort((a, b) =>
-    Number(a.status === "completed") - Number(b.status === "completed") ||
-    (a.deadline || "").localeCompare(b.deadline || "") || a.title.localeCompare(b.title)
-  );
+  const { view, account, matched, items, page, pages } = data;
   const active = Boolean(filters.search.trim() || filters.module || filters.status || filters.deadline);
-  const modules = new Set(tasks.map((task) => task.module).filter(Boolean));
-  // Keep the selection available if its last task is edited or deleted.
+  const modules = new Set(account.modules);
   if (filters.module) modules.add(filters.module);
-  const month = chosenMonth || suggestedMonth(matches, today);
-
-  function setFilter(name, value) {
-    setFilters((current) => ({ ...current, [name]: value }));
-    setChosenMonth("");
-  }
-
-  function clear() {
-    setFilters(emptyFilters);
-    setChosenMonth("");
-  }
+  const setFilter = (name, value) => changeQuery({ [name]: value, month: "", day: "" });
+  const clear = () => changeQuery({ ...emptyFilters, month: "", day: "" });
 
   return (
     <section className="task-browser" aria-label="Task workspace">
@@ -93,16 +55,20 @@ export default function TaskBrowser({ view, tasks, notice, ...actions }) {
         </div>}
       </fieldset>
       {view !== "workload" && active && <div className="filter-summary">
-        <span role="status">{matches.length} of {tasks.length} tasks match</span>
+        <span role="status">{matched} of {account.total} tasks match</span>
         <button type="button" className="secondary" onClick={clear}>Clear filters</button>
       </div>}
       <p className="list-notice" role="status">{notice}</p>
-      {view === "workload" ? <WeeklyWorkload tasks={tasks} today={today} {...actions} />
-        : view === "calendar"
-        ? <TaskCalendar month={month} today={today} tasks={matches} onMonth={setChosenMonth}
+      {view === "workload" ? <WeeklyWorkload data={data} day={filters.weekDay || today} onDay={weekDay => changeQuery({ weekDay })} {...actions} />
+        : view === "calendar" ? <TaskCalendar data={data} today={today} changeQuery={changeQuery}
             emptyMessage={active ? "No tasks match your filters." : "You haven’t added any tasks yet."} {...actions} />
-        : active && !matches.length ? <p className="empty">No tasks match your filters.</p>
-        : <TaskList tasks={matches} {...actions} />}
+        : active && !matched ? <p className="empty">No tasks match your filters.</p>
+        : <TaskList tasks={items} {...actions} />}
+      {pages > 1 && <nav className="pager" aria-label="Task pages">
+        <button className="secondary" disabled={page === 1} onClick={() => changeQuery({ page: page - 1 })}>Previous page</button>
+        <span role="status">Page {page} of {pages} · {data.count} tasks</span>
+        <button className="secondary" disabled={page === pages} onClick={() => changeQuery({ page: page + 1 })}>Next page</button>
+      </nav>}
     </section>
   );
 }

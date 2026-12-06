@@ -1,30 +1,50 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthContext } from "./AuthContext";
+import { getSession, signOut } from "../services/api";
 
-const readToken = () => localStorage.getItem("token");
-
-function subscribe(listener) {
-  window.addEventListener("storage", listener);
-  window.addEventListener("planner-session", listener);
-  return () => {
-    window.removeEventListener("storage", listener);
-    window.removeEventListener("planner-session", listener);
-  };
-}
-
-function login(token) {
-  localStorage.setItem("token", token);
-  window.dispatchEvent(new Event("planner-session"));
-}
-
-function logout(token) {
-  // A late response from an old session must not sign out the next account.
-  if (readToken() !== token) return;
-  localStorage.removeItem("token");
-  window.dispatchEvent(new Event("planner-session"));
-}
+const changeKey = "study-planner-session-change";
 
 export function AuthProvider({ children }) {
-  const token = useSyncExternalStore(subscribe, readToken);
-  return <AuthContext.Provider value={{ token, login, logout }}>{children}</AuthContext.Provider>;
+  const [userId, setUserId] = useState(undefined);
+  const [error, setError] = useState("");
+  const version = useRef(0);
+
+  const refresh = useCallback(() => {
+    const current = ++version.current;
+    return getSession().then(session => {
+      if (current === version.current) { setError(""); setUserId(session.userId); }
+    }).catch(err => {
+      if (current !== version.current) return;
+      if (err.status === 401) { setError(""); setUserId(null); }
+      else setError("Could not check your session.");
+    });
+  }, []);
+
+  useEffect(() => {
+    localStorage.removeItem("token"); // Remove the credential left by earlier releases.
+    function sync(event) {
+      if (event.key === changeKey) { setUserId(undefined); void refresh(); }
+    }
+    window.addEventListener("storage", sync);
+    void refresh();
+    return () => window.removeEventListener("storage", sync);
+  }, [refresh]);
+
+  function setAccount(id) {
+    version.current++;
+    setUserId(id);
+    setError("");
+    // Only a change notification crosses tabs. The credential stays in the HttpOnly cookie.
+    localStorage.setItem(changeKey, crypto.randomUUID());
+  }
+  async function logout() {
+    try { await signOut(userId); setAccount(null); }
+    catch (err) {
+      if (err.status === 401) await refresh();
+      else setError("Could not sign out. Check your connection and try again.");
+    }
+  }
+  if (error) return <main className="wrap"><p role="alert">{error}</p><button onClick={refresh}>Retry</button></main>;
+  if (userId === undefined) return <p className="wrap" role="status">Checking your session…</p>;
+  return <AuthContext.Provider value={{ userId, login: setAccount, logout, refresh }}>{children}</AuthContext.Provider>;
 }
